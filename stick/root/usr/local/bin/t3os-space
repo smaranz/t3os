@@ -512,12 +512,21 @@ def live() -> dict[str, str]:
         return request(conn, {"op": "list"})["spaces"]
 
 
+def stopped(error: OSError) -> None:
+    """A stopped service leaves DIR, and its socket too, so own_dir() does not see it."""
+    sys.exit(f"no answer at {SOCK} ({error}): the screen service is not running")
+
+
 def main() -> None:
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     if cmd == "daemon":
         daemon()
     elif cmd == "list":
-        for n, label in live().items():
+        try:
+            spaces = live()
+        except OSError as error:
+            stopped(error)
+        for n, label in spaces.items():
             print(f"{n}\t{display(int(n))}\t{port(int(n))}\t{label}")
     elif cmd == "view":
         n = int(sys.argv[2])
@@ -538,7 +547,11 @@ def main() -> None:
               item("Browser", "gtk-launch t3os-chrome"), item("Terminal", "xterm"),
               "</openbox_pipe_menu>", sep="\n")
     elif cmd == "hold":
-        with connect() as conn:
+        try:
+            conn = connect()
+        except OSError as error:
+            stopped(error)
+        with conn:
             reply = request(conn, {"op": "create", "label": "manual test"})
             if "error" in reply:
                 sys.exit(reply["error"])

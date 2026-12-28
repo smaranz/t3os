@@ -127,6 +127,21 @@ class DesktopTests(unittest.TestCase):
         connect.return_value.__exit__.assert_called_once()
 
     @unittest.skipIf(sys.version_info < (3, 10), "t3os-space runs only on the box, which has Python 3.14")
+    def test_list_and_hold_say_that_the_service_is_stopped(self):
+        # `systemctl --user stop t3os-spaced` leaves the folder and the socket file.
+        space = load_space()
+        with tempfile.TemporaryDirectory() as tmp:
+            with socket.socket(socket.AF_UNIX) as old:
+                old.bind(f"{tmp}/ctl.sock")
+            for cmd in ("list", "hold"):
+                with self.subTest(cmd=cmd), mock.patch.object(sys, "argv", ["t3os-space", cmd]), \
+                        mock.patch.object(space, "DIR", tmp), mock.patch.object(space, "SOCK", f"{tmp}/ctl.sock"), \
+                        self.assertRaises(SystemExit) as stop:
+                    space.main()
+                self.assertRegex(str(stop.exception.code), r"^no answer at \S+ \(.*Connection refused.*\): "
+                                                           "the screen service is not running$")
+
+    @unittest.skipIf(sys.version_info < (3, 10), "t3os-space runs only on the box, which has Python 3.14")
     def test_the_menu_lists_the_screens_and_works_without_the_daemon(self):
         space = load_space()
         for live, first in (({"1": "Claude · a&b_c"}, "1  Claude · a&b__c"), (OSError(), "None right now")):
